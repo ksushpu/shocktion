@@ -1,8 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useCallback } from 'react';
 import { useLocalStorage } from './useLocalStorage';
-import { STORAGE_KEYS } from '../utils/constants';
-import { AUCTION_DURATION_MINUTES } from '../utils/constants';
-import { createAuctionFromPending } from '../utils/helpers';
+import { STORAGE_KEYS, AUCTION_DURATION_MINUTES } from '../utils/constants';
 import { formatPrice } from '../utils/helpers';
 
 export const useAuctions = () => {
@@ -12,8 +10,6 @@ export const useAuctions = () => {
 
   // Добавление уведомления
   const addNotification = useCallback((userLogin, type, data) => {
-    console.log('addNotification called with:', { userLogin, type, data });
-
     const notification = {
       id: String(Date.now()) + "-" + Math.random().toString(16).slice(2),
       userLogin,
@@ -22,15 +18,7 @@ export const useAuctions = () => {
       read: false,
       createdAt: Date.now()
     };
-
-    console.log('Created notification:', notification);
-
-    setNotifications(prev => {
-      const updated = [...prev, notification];
-      console.log('Updated notifications:', updated);
-      return updated;
-    });
-
+    setNotifications(prev => [...prev, notification]);
     return notification;
   }, [setNotifications]);
 
@@ -41,10 +29,8 @@ export const useAuctions = () => {
       ...auctionData,
       createdAt: Date.now()
     };
-
     setPendingAuctions(prev => [...prev, pendingAuction]);
 
-    // Уведомление для админа
     addNotification("admin", "pending_approval", {
       auctionId: pendingAuction.id,
       auctionTitle: auctionData.title,
@@ -56,51 +42,58 @@ export const useAuctions = () => {
   }, [setPendingAuctions, addNotification]);
 
   // Одобрение аукциона
-  // Одобрение аукциона - МАКСИМАЛЬНО ПРОСТАЯ ВЕРСИЯ
-  const approveAuction = useCallback((updatedAuction, category) => {
-    // 1. Создаем активный аукцион
-    const endTime = Date.now() + AUCTION_DURATION_MINUTES * 60 * 1000;
+  const approveAuction = useCallback((updatedAuction, category, publishAt) => {
+    const alreadyExists = auctions.some(a => a.id === updatedAuction.id);
 
-    const auction = {
-      id: updatedAuction.id,
-      title: updatedAuction.title,
-      description: updatedAuction.description,
-      startPrice: updatedAuction.startPrice,
-      imageUrl: updatedAuction.imageUrl,
-      category: category,
-      endTime,
-      active: true,
-      createdBy: updatedAuction.createdBy,
-    };
+    if (!alreadyExists) {
+      const publishAtMs = Number(publishAt) || Date.now();
+      const endTime = publishAtMs + AUCTION_DURATION_MINUTES * 60 * 1000;
+      const isAlreadyPublished = publishAtMs <= Date.now();
 
-    // 2. Добавляем в активные аукционы
-    setAuctions(prev => [...prev, auction]);
+      const auction = {
+        id: updatedAuction.id,
+        title: updatedAuction.title,
+        description: updatedAuction.description,
+        startPrice: updatedAuction.startPrice,
+        originalPrice: updatedAuction.startPrice,
+        imageUrl: updatedAuction.imageUrl,
+        category: category,
+        publishAt: publishAtMs,
+        endTime,
+        active: isAlreadyPublished,
+        createdBy: updatedAuction.createdBy,
+        approvedBy: "admin",
+        approvedAt: Date.now(),
+        highestBidder: null,
+        lastBidTime: null
+      };
 
-    // 3. СОЗДАЕМ УВЕДОМЛЕНИЕ (самое простое)
-    const newNotification = {
-      id: Date.now() + '-' + Math.random(),
-      userLogin: updatedAuction.createdBy,
-      type: "approved",
-      data: {
-        auctionTitle: updatedAuction.title,
-        message: `Ваш лот "${updatedAuction.title}" опубликован!`
-      },
-      read: false,
-      createdAt: Date.now()
-    };
+      setAuctions(prev => [...prev, auction]);
 
-    // 4. Добавляем уведомление
-    setNotifications(prev => {
-      const updated = [...prev, newNotification];
-      return updated;
-    });
+      const notification = {
+        id: String(Date.now()) + "-" + Math.random().toString(16).slice(2),
+        userLogin: updatedAuction.createdBy,
+        type: "approved",
+        data: {
+          auctionId: auction.id,
+          auctionTitle: auction.title,
+          message: `Ваш лот "${auction.title}" опубликован!`
+        },
+        read: false,
+        createdAt: Date.now()
+      };
+      setNotifications(prev => [...prev, notification]);
+    }
 
-    // 5. Удаляем из ожидающих
     setPendingAuctions(prev => prev.filter(a => a.id !== updatedAuction.id));
+    setNotifications(prev => prev.map(n =>
+      n.type === "pending_approval" && n.data?.auctionId === updatedAuction.id
+        ? { ...n, read: true }
+        : n
+    ));
 
     return true;
-  }, [setAuctions, setNotifications, setPendingAuctions]);
-
+  }, [auctions, setAuctions, setPendingAuctions, setNotifications]);
 
   // Отклонение аукциона
   const rejectAuction = useCallback((pendingAuctionId, reason) => {
@@ -109,7 +102,6 @@ export const useAuctions = () => {
 
     setPendingAuctions(prev => prev.filter(a => a.id !== pendingAuctionId));
 
-    // Уведомление пользователю
     addNotification(pendingAuction.createdBy, "rejected", {
       auctionId: pendingAuctionId,
       auctionTitle: pendingAuction.title,
@@ -127,7 +119,6 @@ export const useAuctions = () => {
 
     setAuctions(prev => prev.filter(a => a.id !== auctionId));
 
-    // Уведомление автору
     addNotification(auction.createdBy, "rejected", {
       auctionId: auctionId,
       auctionTitle: auction.title,
@@ -144,6 +135,36 @@ export const useAuctions = () => {
       a.id === auctionId ? { ...a, ...updates } : a
     ));
   }, [setAuctions]);
+
+  // Обновление цены аукциона (ставка)
+  const updateAuctionPrice = useCallback((auctionId, newPrice, bidderLogin) => {
+    setAuctions(prev =>
+      prev.map(auction => {
+        if (auction.id === auctionId) {
+          const oldBidder = auction.highestBidder;
+
+          // Уведомляем предыдущего лидера, что его перебили
+          if (oldBidder && oldBidder !== bidderLogin) {
+            addNotification(oldBidder, "outbid", {
+              auctionId: auction.id,
+              auctionTitle: auction.title,
+              newPrice: newPrice,
+              newBidder: bidderLogin,
+              message: `Вашу ставку на лот "${auction.title}" перебили! Новая цена: ${formatPrice(newPrice)}`
+            });
+          }
+
+          return {
+            ...auction,
+            startPrice: newPrice,
+            highestBidder: bidderLogin,
+            lastBidTime: Date.now()
+          };
+        }
+        return auction;
+      })
+    );
+  }, [setAuctions, addNotification]);
 
   // Отметка уведомления как прочитанного
   const markNotificationAsRead = useCallback((notificationId) => {
@@ -162,9 +183,8 @@ export const useAuctions = () => {
   // Получение уведомлений для пользователя
   const getUserNotifications = useCallback((userLogin) => {
     if (!userLogin) return [];
-
     return notifications
-      .filter(n => n.userLogin === userLogin) // Строгое сравнение
+      .filter(n => n.userLogin === userLogin)
       .sort((a, b) => b.createdAt - a.createdAt);
   }, [notifications]);
 
@@ -178,69 +198,82 @@ export const useAuctions = () => {
   const getActiveAuctions = useCallback((isAdmin) => {
     const now = Date.now();
     if (isAdmin) {
-      return auctions.filter(a => a.active);
+      return auctions.filter(a => a.active && a.endTime > now);
     }
     return auctions.filter(a => a.active && a.endTime > now);
   }, [auctions]);
 
-  // Обновление таймеров
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const now = Date.now();
-      let changed = false;
+  // Получение будущих аукционов (одобрены, но еще не опубликованы)
+  const getFutureAuctions = useCallback(() => {
+    const now = Date.now();
+    return auctions.filter(a => !a.active && a.publishAt && a.publishAt > now);
+  }, [auctions]);
 
-      setAuctions(prev => {
-        const updated = prev.map(auction => {
-          if (!auction.active) return auction;
+// Обновление таймеров
+useEffect(() => {
+  const timer = setInterval(() => {
+    const now = Date.now();
+    let changed = false;
 
-          if (auction.endTime <= now) {
+    setAuctions(prev => {
+      const updated = prev.map(auction => {
+        if (!auction.active) {
+          if (auction.publishAt && auction.publishAt <= now) {
             changed = true;
-
-            // Проверяем, не отправляли ли уже уведомление
-            const alreadyNotified = notifications.some(
-              n => n.type === "expired" && n.data?.auctionId === auction.id
-            );
-
-            if (!alreadyNotified) {
-              // Проверяем, были ли ставки на этот лот
-              if (auction.highestBidder && auction.startPrice > auction.originalPrice) {
-                // Есть победитель - отправляем уведомление автору
-                addNotification(auction.createdBy, "sold", {
-                  auctionId: auction.id,
-                  auctionTitle: auction.title,
-                  winnerLogin: auction.highestBidder,
-                  finalPrice: auction.startPrice,
-                  message: `Пользователь ${auction.highestBidder} выиграл аукцион "${auction.title}" со ставкой ${formatPrice(auction.startPrice)}`
-                });
-
-                // Отправляем уведомление победителю
-                addNotification(auction.highestBidder, "won", {
-                  auctionId: auction.id,
-                  auctionTitle: auction.title,
-                  finalPrice: auction.startPrice,
-                  message: `Поздравляем! Вы выиграли аукцион "${auction.title}" со ставкой ${formatPrice(auction.startPrice)}`
-                });
-              } else {
-                // Нет ставок - отправляем уведомление об истечении времени
-                addNotification(auction.createdBy, "expired", {
-                  auctionId: auction.id,
-                  auctionTitle: auction.title,
-                  message: `Время публикации лота "${auction.title}" истекло. Лот не был выкуплен.`
-                });
-              }
-            }
-
-            return { ...auction, active: false };
+            return { ...auction, active: true };
           }
           return auction;
-        });
+        }
 
-        return changed ? updated : prev;
+        if (auction.endTime <= now) {
+          changed = true;
+
+          // Проверяем, не отправляли ли уже уведомление об окончании
+          const alreadyNotified = notifications.some(
+            n => (n.type === "sold" || n.type === "expired") && 
+                 n.data?.auctionId === auction.id
+          );
+
+          if (!alreadyNotified) {
+            // ПРОВЕРКА: ЕСЛИ ЕСТЬ highestBidder - ЗНАЧИТ БЫЛИ СТАВКИ
+            if (auction.highestBidder) {
+              // Уведомление автору о продаже
+              addNotification(auction.createdBy, "sold", {
+                auctionId: auction.id,
+                auctionTitle: auction.title,
+                winnerLogin: auction.highestBidder,
+                finalPrice: auction.startPrice,
+                message: `Пользователь ${auction.highestBidder} выкупил ваш лот "${auction.title}" за ${formatPrice(auction.startPrice)}`
+              });
+
+              // Уведомление победителю о победе
+              addNotification(auction.highestBidder, "won", {
+                auctionId: auction.id,
+                auctionTitle: auction.title,
+                finalPrice: auction.startPrice,
+                message: `Поздравляем! Вы выиграли аукцион "${auction.title}" со ставкой ${formatPrice(auction.startPrice)}`
+              });
+            } else {
+              // Нет ставок
+              addNotification(auction.createdBy, "expired", {
+                auctionId: auction.id,
+                auctionTitle: auction.title,
+                message: `Время публикации лота "${auction.title}" истекло. Лот не был выкуплен.`
+              });
+            }
+          }
+
+          return { ...auction, active: false };
+        }
+        return auction;
       });
-    }, 1000);
 
-    return () => clearInterval(timer);
-  }, [setAuctions, addNotification, notifications]);
+      return changed ? updated : prev;
+    });
+  }, 1000);
+
+  return () => clearInterval(timer);
+}, [setAuctions, addNotification, notifications]);
 
   return {
     auctions,
@@ -252,11 +285,13 @@ export const useAuctions = () => {
     rejectAuction,
     deleteAuction,
     updateAuction,
+    updateAuctionPrice,
     addNotification,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     getUserNotifications,
     getUnreadCount,
-    getActiveAuctions
+    getActiveAuctions,
+    getFutureAuctions
   };
 };

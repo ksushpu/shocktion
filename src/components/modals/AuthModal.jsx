@@ -33,7 +33,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
   const handleInputChange = (e) => {
     const { id, value } = e.target;
-    console.log('Input changed:', id, value); // Для отладки
+    console.log('Input changed:', id, value); 
     
     // Обновляем состояние в зависимости от ID поля
     if (id === 'registerLoginInput' || id === 'loginLoginInput') {
@@ -131,7 +131,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <button type="button" className="modal__close" onClick={onClose}>&times;</button>
           <h2 className="auth-modal__title">Уже есть аккаунт?</h2>
           <p className="auth-modal__subtitle">
-            Если да,
+            Если да, 
             <button type="button" className="auth-modal__link" onClick={switchMode}>
               войдите в существующий
             </button>
@@ -195,7 +195,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <button type="button" className="modal__close" onClick={onClose}>&times;</button>
           <h2 className="auth-modal__title">Уже есть аккаунт?</h2>
           <p className="auth-modal__subtitle">
-            Если нет, создайте
+            Если нет, создайте 
             <button type="button" className="auth-modal__link" onClick={switchMode}>
               новый
             </button>

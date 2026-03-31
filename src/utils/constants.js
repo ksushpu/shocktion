@@ -1,7 +1,7 @@
 // Константы приложения
 
 export const SUPPORT_URL = "#";
-export const AUCTION_DURATION_MINUTES = 10;
+export const AUCTION_DURATION_MINUTES = 1;
 
 export const NOTIFICATION_TYPES = {
   PENDING_APPROVAL: "pending_approval",
@@ -9,6 +9,7 @@ export const NOTIFICATION_TYPES = {
   REJECTED: "rejected",
   SOLD: "sold",
   WON: "won",
+  OUTBID: "outbid",
   EXPIRED: "expired"
 };
 

@@ -6,26 +6,55 @@ const PendingLotModal = ({ isOpen, onClose, auction, onApprove, onReject }) => {
   const [selectedCategory, setSelectedCategory] = useState('');
   const [editedTitle, setEditedTitle] = useState('');
   const [editedDescription, setEditedDescription] = useState('');
+  const [publishDate, setPublishDate] = useState('');
+  const [publishTime, setPublishTime] = useState('');
   const [titleError, setTitleError] = useState('');
+  const [publishError, setPublishError] = useState('');
+  const [minPublishDate, setMinPublishDate] = useState('');
+  const [minPublishTime, setMinPublishTime] = useState('');
+
+  const getMinPublishMsk = () => {
+    const minTimestamp = Date.now() + 60 * 1000;
+    const mskDate = new Date(minTimestamp + 3 * 60 * 60 * 1000);
+    const iso = mskDate.toISOString();
+    return {
+      date: iso.slice(0, 10),
+      time: iso.slice(11, 16)
+    };
+  };
 
   useEffect(() => {
-    console.log('PendingLotModal received auction:', auction);
     if (auction) {
       setEditedTitle(auction.title || '');
       setEditedDescription(auction.description || '');
     }
+
+    if (isOpen) {
+      const updateMinDateTime = () => {
+        const nextMin = getMinPublishMsk();
+        setMinPublishDate(nextMin.date);
+        setMinPublishTime(nextMin.time);
+      };
+
+      updateMinDateTime();
+      const timer = setInterval(updateMinDateTime, 10000);
+      return () => clearInterval(timer);
+    }
+
     if (!isOpen) {
       setSelectedCategory('');
       setEditedTitle('');
       setEditedDescription('');
+      setPublishDate('');
+      setPublishTime('');
       setTitleError('');
+      setPublishError('');
     }
   }, [isOpen, auction]);
 
   if (!isOpen) return null;
   
   if (!auction) {
-    console.log('No auction data in PendingLotModal');
     return (
       <div className="modal-overlay" onClick={onClose}>
         <div className="modal modal--pending-lot">
@@ -54,6 +83,21 @@ const PendingLotModal = ({ isOpen, onClose, auction, onApprove, onReject }) => {
       return;
     }
 
+    if (!publishDate || !publishTime) {
+      setPublishError("Укажите дату и время публикации по Москве.");
+      return;
+    }
+
+    const [year, month, day] = publishDate.split('-').map(Number);
+    const [hours, minutes] = publishTime.split(':').map(Number);
+    const publishAtMsk = Date.UTC(year, month - 1, day, hours - 3, minutes, 0, 0);
+
+    const minAllowedPublishAt = Date.now() + 60 * 1000;
+    if (!Number.isFinite(publishAtMsk) || publishAtMsk < minAllowedPublishAt) {
+      setPublishError("Время публикации должно быть минимум на 1 минуту позже текущего времени (МСК).");
+      return;
+    }
+
     // Создаем обновленный объект лота с отредактированными данными
     const updatedAuction = {
       ...auction,
@@ -61,7 +105,7 @@ const PendingLotModal = ({ isOpen, onClose, auction, onApprove, onReject }) => {
       description: editedDescription
     };
 
-    onApprove(updatedAuction, selectedCategory);
+    onApprove(updatedAuction, selectedCategory, publishAtMsk);
   };
 
   const handleReject = () => {
@@ -153,6 +197,41 @@ const PendingLotModal = ({ isOpen, onClose, auction, onApprove, onReject }) => {
               </select>
             </div>
 
+            <div className="form-field pending-lot__schedule-row">
+              <label className="form-label">
+                Дата и время публикации (МСК) <span className="required-star">*</span>:
+              </label>
+              <div className="pending-lot__schedule-inputs">
+                <input
+                  id="pendingLotPublishDate"
+                  className="form-input"
+                  type="date"
+                  value={publishDate}
+                  min={minPublishDate}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setPublishDate(nextDate);
+                    if (nextDate === minPublishDate && publishTime && publishTime < minPublishTime) {
+                      setPublishTime(minPublishTime);
+                    }
+                    setPublishError('');
+                  }}
+                />
+                <input
+                  id="pendingLotPublishTime"
+                  className="form-input"
+                  type="time"
+                  value={publishTime}
+                  min={publishDate === minPublishDate ? minPublishTime : "00:00"}
+                  onChange={(e) => {
+                    setPublishTime(e.target.value);
+                    setPublishError('');
+                  }}
+                />
+              </div>
+              {publishError && <p className="form-error">{publishError}</p>}
+            </div>
+
             <div className="form-field pending-lot__author-row">
               <label className="form-label">Автор:</label>
               <div className="pending-lot__author" id="pendingLotCreatedBy">
@@ -173,7 +252,7 @@ const PendingLotModal = ({ isOpen, onClose, auction, onApprove, onReject }) => {
                 type="button"
                 className="btn btn-primary pending-lot__approve-btn"
                 id="pendingLotApproveBtn"
-                disabled={!selectedCategory}
+                disabled={!selectedCategory || !publishDate || !publishTime}
                 onClick={handleApprove}
               >
                 Опубликовать лот

@@ -1,45 +1,43 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { formatPrice, formatRemainingTime } from '../utils/helpers';
 
 const AuctionCard = ({ auction, openModal, isAdmin, currentUser }) => {
-  const [remainingTime, setRemainingTime] = useState(auction.endTime - Date.now());
+  const getRemaining = useCallback(() => {
+    const targetTime = auction.active ? auction.endTime : auction.publishAt;
+    return targetTime ? targetTime - Date.now() : 0;
+  }, [auction.active, auction.endTime, auction.publishAt]);
+  const [remainingTime, setRemainingTime] = useState(getRemaining());
 
   useEffect(() => {
-    // Обновляем таймер каждую секунду
     const timer = setInterval(() => {
-      setRemainingTime(auction.endTime - Date.now());
+      setRemainingTime(getRemaining());
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [auction.endTime]);
+  }, [getRemaining]);
 
   const description = auction.description || "Не бита, не крашена!";
 
   const handleCardClick = () => {
-    console.log('Card clicked:', auction.id);
-    console.log('Current user:', currentUser);
-    console.log('Is admin:', isAdmin);
-    
+    if (!auction.active) {
+      openModal('futureLot', null, auction.id);
+      return;
+    }
+
     if (!currentUser) {
-      console.log('Opening auth required modal');
       openModal('authRequired', null, auction.id);
     } else if (!isAdmin) {
-      console.log('Opening card modal');
       openModal('card', null, auction.id);
-    } else {
-      console.log('Admin clicked - no action');
     }
   };
 
   const handleEditClick = (e) => {
     e.stopPropagation();
-    console.log('Edit clicked:', auction.id);
     openModal('edit', null, auction.id);
   };
 
   const handleDeleteClick = (e) => {
     e.stopPropagation();
-    console.log('Delete clicked:', auction.id);
     openModal('deleteConfirm', null, auction.id);
   };
 
@@ -62,14 +60,14 @@ const AuctionCard = ({ auction, openModal, isAdmin, currentUser }) => {
 
   return (
     <article 
-      className="auction-card" 
+      className={`auction-card ${!auction.active ? 'auction-card--future' : ''}`}
       data-auction-id={auction.id} 
       onClick={handleCardClick}
       style={{ cursor: 'pointer' }}
     >
       <div className="auction-card__timer">
         <span className="auction-card__timer-text">
-          {formatRemainingTime(Math.max(0, remainingTime))}
+          {auction.active ? formatRemainingTime(Math.max(0, remainingTime)) : `Старт через: ${formatRemainingTime(Math.max(0, remainingTime))}`}
         </span>
       </div>
       

@@ -6,7 +6,7 @@ const NotificationsPanel = ({ notifications, onClose }) => {
 
   const getNotificationContent = (notification) => {
     console.log('Processing notification:', notification); // Для отладки
-    
+
     switch (notification.type) {
       case "pending_approval":
         return {
@@ -23,6 +23,11 @@ const NotificationsPanel = ({ notifications, onClose }) => {
           title: "❌ Отклонено",
           message: notification.data.message || `Лот "${notification.data.auctionTitle}" отклонен`,
           reason: notification.data.reason
+        };
+      case "outbid":
+        return {
+          title: "⚠️ Ставку перебили",
+          message: notification.data.message || `Вашу ставку на лот "${notification.data.auctionTitle}" перебили! Новая цена: ${formatPrice(notification.data.newPrice)}`
         };
       case "sold":
         return {
@@ -49,8 +54,8 @@ const NotificationsPanel = ({ notifications, onClose }) => {
     <div className="notifications-panel" id="notificationsPanel">
       <div className="panel__header">
         <h3>Уведомления</h3>
-        <button 
-          className="panel__close" 
+        <button
+          className="panel__close"
           id="notificationsPanelClose"
           onClick={onClose}
         >

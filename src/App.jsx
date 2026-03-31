@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { useAuctions } from './hooks/useAuctions';
-import { formatPrice } from './utils/helpers';
 import Header from './components/Header';
 import HomeView from './components/HomeView';
 import CreateLotView from './components/CreateLotView';
@@ -12,13 +11,13 @@ import DeleteReasonModal from './components/modals/DeleteReasonModal';
 import EditLotModal from './components/modals/EditLotModal';
 import AuthRequiredModal from './components/modals/AuthRequiredModal';
 import PendingLotModal from './components/modals/PendingLotModal';
+import FutureLotModal from './components/modals/FutureLotModal';
 import './App.css';
 
 function AppContent() {
   const { currentUser, isAdmin } = useAuth();
   const {
     auctions,
-    setAuctions,
     pendingAuctions,
     notifications,
     addPendingAuction,
@@ -26,12 +25,13 @@ function AppContent() {
     rejectAuction,
     deleteAuction,
     updateAuction,
+    updateAuctionPrice,
     addNotification,
-    markNotificationAsRead,
     markAllNotificationsAsRead,
     getUserNotifications,
     getUnreadCount,
-    getActiveAuctions
+    getActiveAuctions,
+    getFutureAuctions
   } = useAuctions();
 
   const [view, setView] = useState('home');
@@ -44,7 +44,8 @@ function AppContent() {
     deleteReason: false,
     edit: false,
     authRequired: false,
-    pending: false
+    pending: false,
+    futureLot: false
   });
   const [pendingDelete, setPendingDelete] = useState({
     id: null,
@@ -54,17 +55,14 @@ function AppContent() {
   });
 
   const activeAuctions = getActiveAuctions(isAdmin);
+  const futureAuctions = getFutureAuctions();
 
   const openModal = (modalName, mode = null, auctionId = null) => {
-    console.log('Opening modal:', modalName, 'with auctionId:', auctionId, 'mode:', mode);
-
     if (auctionId) {
-      // Ищем лот сначала в активных, потом в ожидающих
       let auction = auctions.find(a => a.id === auctionId);
       if (!auction) {
         auction = pendingAuctions.find(a => a.id === auctionId);
       }
-      console.log('Found auction:', auction);
       setSelectedAuction(auction);
     }
 
@@ -75,9 +73,7 @@ function AppContent() {
     setModalState(prev => ({ ...prev, [modalName]: true }));
   };
 
-  // ОПРЕДЕЛЯЕМ ФУНКЦИЮ closeModal
   const closeModal = (modalName) => {
-    console.log('Closing modal:', modalName);
     setModalState(prev => ({ ...prev, [modalName]: false }));
     setSelectedAuction(null);
   };
@@ -104,18 +100,11 @@ function AppContent() {
     setView('home');
   };
 
-  const handleApproveAuction = (updatedAuction, category) => {
-    console.log('handleApproveAuction called with:', updatedAuction, category);
-
-    const success = approveAuction(updatedAuction, category);
-    console.log('approveAuction result:', success);
-
+  const handleApproveAuction = (updatedAuction, category, publishAt) => {
+    const success = approveAuction(updatedAuction, category, publishAt);
     if (success) {
-      console.log('Auction approved successfully');
-      alert("Лот успешно опубликован!");
+      alert("Лот одобрен и запланирован к публикации!");
       closeModal('pending');
-    } else {
-      console.log('Failed to approve auction');
     }
   };
 
@@ -144,23 +133,8 @@ function AppContent() {
     closeModal('deleteReason');
   };
 
-  // Функция для обновления цены лота (для ставок)
   const handleUpdatePrice = (auctionId, newPrice, bidderLogin) => {
-    setAuctions(prevAuctions =>
-      prevAuctions.map(auction =>
-        auction.id === auctionId
-          ? {
-            ...auction,
-            startPrice: newPrice,
-            highestBidder: bidderLogin, // Сохраняем имя последнего ставившего
-            lastBidTime: Date.now() // Сохраняем время последней ставки
-          }
-          : auction
-      )
-    );
-
-    // Здесь НЕ отправляем уведомление автору
-    // Уведомление придет только когда аукцион закончится
+    updateAuctionPrice(auctionId, newPrice, bidderLogin);
   };
 
   return (
@@ -179,7 +153,8 @@ function AppContent() {
       <main className="main">
         {view === 'home' && (
           <HomeView
-            auctions={activeAuctions}
+            activeAuctions={activeAuctions}
+            futureAuctions={futureAuctions}
             openModal={openModal}
             isAdmin={isAdmin}
             currentUser={currentUser}
@@ -194,7 +169,6 @@ function AppContent() {
         )}
       </main>
 
-      {/* Модальные окна */}
       <AuthModal
         isOpen={modalState.auth}
         onClose={() => {
@@ -256,6 +230,12 @@ function AppContent() {
         auction={selectedAuction}
         onApprove={handleApproveAuction}
         onReject={handleRejectAuction}
+      />
+
+      <FutureLotModal
+        isOpen={modalState.futureLot}
+        onClose={() => closeModal('futureLot')}
+        auction={selectedAuction}
       />
     </div>
   );
