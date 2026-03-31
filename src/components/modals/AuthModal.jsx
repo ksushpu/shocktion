@@ -131,7 +131,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <button type="button" className="modal__close" onClick={onClose}>&times;</button>
           <h2 className="auth-modal__title">Уже есть аккаунт?</h2>
           <p className="auth-modal__subtitle">
-            Если да, 
+            Если да,&nbsp;
             <button type="button" className="auth-modal__link" onClick={switchMode}>
               войдите в существующий
             </button>
@@ -195,7 +195,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <button type="button" className="modal__close" onClick={onClose}>&times;</button>
           <h2 className="auth-modal__title">Уже есть аккаунт?</h2>
           <p className="auth-modal__subtitle">
-            Если нет, создайте 
+            Если нет, создайте&nbsp;
             <button type="button" className="auth-modal__link" onClick={switchMode}>
               новый
             </button>
